@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Credit Card Fraud Detector</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --border: #1e1e2e;
+      --green: #00ff88;
+      --red: #ff3366;
+      --text: #e0e0f0;
+      --muted: #555577;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+    }
+    header { text-align: center; margin-bottom: 40px; }
+    header h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: 2.4rem;
+      font-weight: 800;
+      letter-spacing: -1px;
+      color: var(--green);
+    }
+    header p { color: var(--muted); margin-top: 8px; font-size: 0.85rem; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 32px;
+      width: 100%;
+      max-width: 700px;
+    }
+    .card h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.1rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 24px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .field label {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .field input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.9rem;
+      padding: 10px 14px;
+      transition: border-color 0.2s;
+    }
+    .field input:focus { outline: none; border-color: var(--green); }
+
+    .btn {
+      width: 100%;
+      margin-top: 28px;
+      padding: 14px;
+      background: var(--green);
+      color: #000;
+      border: none;
+      border-radius: 8px;
+      font-family: 'Syne', sans-serif;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      letter-spacing: 1px;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn:hover { opacity: 0.85; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+
+    .result {
+      margin-top: 28px;
+      padding: 20px 24px;
+      border-radius: 10px;
+      display: none;
+      animation: fadeIn 0.3s ease;
+    }
+    .result.legit  { border: 2px solid var(--green); background: rgba(0,255,136,0.05); }
+    .result.fraud  { border: 2px solid var(--red);   background: rgba(255,51,102,0.05); }
+    .result .label {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 800;
+    }
+    .result.legit .label { color: var(--green); }
+    .result.fraud .label { color: var(--red); }
+    .result .conf {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .demo-note {
+      margin-top: 20px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ Fraud Detector</h1>
+  <p>Credit Card Transaction Analyzer · Random Forest Model</p>
+</header>
+
+<div class="card">
+  <h2>Transaction Features</h2>
+  <div class="grid" id="featureGrid"></div>
+
+  <button class="btn" onclick="predict()">🔍 Analyze Transaction</button>
+
+  <div class="result" id="result">
+    <div class="label" id="resultLabel"></div>
+    <div class="conf"  id="resultConf"></div>
+  </div>
+
+  <p class="demo-note">💡 Enter V1–V28 PCA features + scaled Amount & Time from the dataset</p>
+</div>
+
+<script>
+  // Build input fields for 30 features
+  const featureNames = [...Array(28).keys()].map(i => `V${i+1}`);
+  featureNames.push('scaled_time', 'scaled_amount');
+
+  const grid = document.getElementById('featureGrid');
+  featureNames.forEach(name => {
+    const div = document.createElement('div');
+    div.className = 'field';
+    div.innerHTML = `<label>${name}</label>
+      <input type="number" id="f_${name}" placeholder="0.00" step="any" value="0"/>`;
+    grid.appendChild(div);
+  });
+
+  async function predict() {
+    const features = featureNames.map(n => parseFloat(document.getElementById(`f_${n}`).value) || 0);
+    const btn = document.querySelector('.btn');
+    btn.textContent = '⏳ Analyzing...';
+    btn.disabled = true;
+
+    try {
+      const res  = await fetch('/predict', {
+        method : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body   : JSON.stringify({ features })
+      });
+      const data = await res.json();
+      const el   = document.getElementById('result');
+      el.style.display = 'block';
+      el.className = 'result ' + (data.prediction === 1 ? 'fraud' : 'legit');
+      document.getElementById('resultLabel').textContent = data.label;
+      document.getElementById('resultConf').textContent  = `Fraud Probability: ${data.confidence}%`;
+    } catch(e) {
+      alert('Error: ' + e.message);
+    } finally {
+      btn.textContent = '🔍 Analyze Transaction';
+      btn.disabled = false;
+    }
+  }
+</script>
+</body>
+</html>
